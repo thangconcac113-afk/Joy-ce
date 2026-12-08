@@ -40,7 +40,7 @@ export function monthlyPdfDefinition(r: MonthlyReport, images: Record<string, st
     const account = r.accounts.find(a => a.id === accountId);
     const svg = dailyChartSvg((r.dailyGrowth ?? []).filter(p => accountId == null || p.accountId === accountId), r.period.start, r.period.end, account ? PLATFORM[account.platform].color : "#334155");
     return [eyebrow("Daily measured views gained"), svg ? { svg, width: 515 } : { text: "No observed daily history in this period.", color: MUTED },
-      { text: "Vietnam time. Grey days have no observations, not zero views. The latest day is partial.", fontSize: 7.5, color: SILVER, margin: [0, 2, 0, 6] }];
+      { text: "Vietnam time. Grey days have no observations, not zero views. The latest day is partial.", fontSize: 7.5, color: MUTED, margin: [0, 2, 0, 6] }];
   };
   // KPI cards: the number is the hero, everything else whispers.
   const kpiCards = (items: { label: string; value: number | null; prev: number | null; dark?: boolean }[]): Content => ({
@@ -51,7 +51,7 @@ export function monthlyPdfDefinition(r: MonthlyReport, images: Record<string, st
         fillColor: k.dark ? undefined : CARD, margin: [12, 10, 12, 12], stack: [
           { text: k.label.toUpperCase(), fontSize: 7.5, bold: true, color: k.dark ? SILVER : MUTED, characterSpacing: 1 },
           { text: compact(k.value), fontSize: k.dark ? 30 : 24, bold: true, color: fg, margin: [0, 6, 0, 2] },
-          d ? { text: d.text, fontSize: 7.5, color: k.dark ? SILVER : d.color } : { text: k.value == null ? "Unavailable" : compact(k.value) === number(k.value) ? " " : number(k.value), fontSize: 7.5, color: k.dark ? SILVER : MUTED },
+          d ? { text: d.text, fontSize: 8, bold: true, lineHeight: 1.15, color: k.dark ? SILVER : d.color } : { text: k.value == null ? "Unavailable" : compact(k.value) === number(k.value) ? " \n " : number(k.value), fontSize: 8, lineHeight: 1.15, color: k.dark ? SILVER : MUTED },
         ] }]] }, layout: noBorders };
     }), columnGap: 8, margin: [0, 4, 0, 12],
   });
@@ -90,7 +90,7 @@ export function monthlyPdfDefinition(r: MonthlyReport, images: Record<string, st
     ...chart(),
     eyebrow("Channel contribution"),
     table(["Channel", "Share", "Views gained", "Engagements", "Net followers", "Videos"], [...r.accounts].sort((a, b) => b.viewsGained - a.viewsGained).map(a => [
-      { stack: [{ text: text(a.title), bold: true }, { columns: [{ width: "auto", ...platformChip(a.platform) }, { text: a.handle ? ` ${text(a.handle)}` : "", color: MUTED, fontSize: 7.5 }], margin: [0, 2, 0, 0] }] },
+      { stack: [{ text: text(a.title), bold: true }, { columns: [{ width: "auto", ...platformChip(a.platform) }, { text: a.handle ? text(a.handle) : "", color: MUTED, fontSize: 7.5, margin: [5, 0, 0, 0] }], margin: [0, 2, 0, 0] }] },
       { text: r.kpis.viewsGained > 0 ? `${(a.viewsGained / r.kpis.viewsGained * 100).toFixed(1)}%` : "—", alignment: "right", color: MUTED },
       { text: number(a.viewsGained), alignment: "right", bold: true },
       { text: number(a.engagementsGained), alignment: "right" },
@@ -108,7 +108,7 @@ export function monthlyPdfDefinition(r: MonthlyReport, images: Record<string, st
         avatar ? { image: `avatar${a.id}`, width: 44, height: 44 } : { width: 44, canvas: [{ type: "ellipse", x: 22, y: 22, r1: 22, r2: 22, color: "#374151" }] },
         { width: "*", margin: [12, 1, 0, 0], stack: [
           { text: text(a.title), fontSize: text(a.title).length > 24 ? 16 : 20, bold: true, color: PAPER },
-          { columns: [{ width: "auto", ...platformChip(a.platform, true) }, { text: `${a.handle ? `  ${text(a.handle)}  ·` : " "}  ${month}`, color: SILVER, fontSize: 8.5 }], margin: [0, 4, 0, 0] },
+          { columns: [{ width: "auto", ...platformChip(a.platform, true) }, { text: a.handle ? `${text(a.handle)}  ·  ${month}` : month, color: SILVER, fontSize: 8.5, margin: [7, 0, 0, 0] }], margin: [0, 4, 0, 0] },
         ] },
         { width: 150, text: share, alignment: "right", color: SILVER, fontSize: 8.5, margin: [0, 6, 0, 0] },
       ] }]] }, layout: noBorders, pageBreak: "before", margin: [0, 0, 0, 12] },
@@ -142,20 +142,13 @@ export function monthlyPdfDefinition(r: MonthlyReport, images: Record<string, st
   }
 
   content.push(
-    { text: "How to read this report", fontSize: 22, bold: true, pageBreak: "before", margin: [0, 0, 0, 12] },
-    { ul: [
-      "Sources: YouTube Data API, connected YouTube Analytics and TikTok Display API. No invented or demo metrics are inserted into this report.",
-      "Views and engagement gained are observed differences on tracked videos. Imported lifetime totals are excluded from new growth, and 0-view readings for videos older than a day are treated as provider glitches. Missing history means measured results can understate the full month's actual performance.",
-      "Follower totals use the latest available observation at/before period end. Net follower change may be negative. YouTube subscriber numbers are rounded upstream.",
-      "Publication counts cover videos published in the reporting window. All reporting boundaries follow Vietnam time (UTC+7). A running month compares the same elapsed time in the previous month. Comparisons appear only once a full previous month of tracking exists.",
-      "Engagements = likes + comments + available shares. YouTube shares are unavailable here. Cross-platform engagement totals therefore have different coverage.",
-      "Average view duration uses the selected month's owner-only YouTube Analytics cache. TikTok watch duration and YouTube impression CTR are unavailable in this integration. Unavailable is not zero.",
-      "Last sync reflects current connection health, not historical month-end health. Synchronization is periodic and source APIs may report with delay.",
-      "Decorative emoji may be omitted from PDF titles for font compatibility. Original video links preserve access to full source content.",
-      "Charts show observed positive counter increments grouped by Vietnam calendar day. Grey days have no usable observations. Sync gaps attribute changes to the day observed; source corrections can make daily positive increments differ from monthly net growth.",
-      "Video thumbnails and channel avatars are embedded from trusted source CDNs for offline viewing. Expired or unavailable previews do not prevent report export.",
-      "Top videos may predate the month. Totals are lifetime counters. Long captions are shortened; click a title for the original. No first-week history is inferred.",
-    ], lineHeight: 1.4, fontSize: 8.5, color: MUTED },
+    { text: "Conclusions", fontSize: 22, bold: true, pageBreak: "before", margin: [0, 0, 0, 2] },
+    { text: `${month}, ${r.complete ? "completed month" : "month to date"}`, color: MUTED, margin: [0, 0, 0, 16] },
+    ...monthlyConclusions(r).map((c, i): Content => ({ columns: [
+      { width: 22, text: String(i + 1), bold: true, fontSize: 14, color: SILVER },
+      { width: "*", stack: [{ text: c.head, bold: true, fontSize: 11, margin: [0, 1, 0, 3] }, { text: c.body, color: MUTED, lineHeight: 1.35 }] },
+    ], margin: [0, 0, 0, 14] })),
+    { text: "Source: YouTube Data API, YouTube Analytics and TikTok Display API. Figures are observed growth on tracked videos; no estimates are added.", fontSize: 7.5, color: SILVER, margin: [0, 10, 0, 0] },
   );
 
   return {
@@ -174,4 +167,39 @@ export function monthlyPdfDefinition(r: MonthlyReport, images: Record<string, st
 export async function createMonthlyPdf(report: MonthlyReport): Promise<Buffer> {
   const images = await loadPdfThumbnails(report);
   return pdfMake.createPdf(monthlyPdfDefinition(report, images)).getBuffer();
+}
+
+const pct = (part: number, whole: number) => whole > 0 ? `${(part / whole * 100).toFixed(1)}%` : "0%";
+const short = (n: number) => Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : Math.abs(n) >= 1e4 ? `${(n / 1e3).toFixed(1)}K` : n.toLocaleString("en-GB");
+const cleanTitle = (t: string, at?: string | null) => { const s = text(t).replace(/#\S+/g, "").replace(/\s+/g, " ").trim(); return !s ? (at ? `a clip from ${dayOnly(at)}` : "an untitled clip") : `"${s.length > 70 ? `${s.slice(0, 67)}...` : s}"`; };
+
+/** Data-only takeaways for the last page. Every sentence is derived from the report numbers, nothing is inferred. */
+export function monthlyConclusions(r: MonthlyReport): { head: string; body: string }[] {
+  const out: { head: string; body: string }[] = [];
+  const k = r.kpis, acc = r.accounts;
+  const name = (a: { title: string; platform: "youtube" | "tiktok" }) => `${text(a.title)} (${PLATFORM[a.platform].name})`;
+  const vs = (cur: number, prev: number) => r.comparisonReady && prev > 0 ? ` That is ${cur >= prev ? "+" : ""}${((cur - prev) / prev * 100).toFixed(1)}% ${r.complete ? "vs the previous month" : "vs the same days last month"}.` : "";
+  out.push({ head: `${short(k.viewsGained)} views across ${acc.length} channels`, body: `${short(k.engagements)} engagements and ${k.videosPublished} videos published.${vs(k.viewsGained, k.viewsGainedPrev)}` });
+  if (!acc.length) return out;
+  const byViews = [...acc].sort((a, b) => b.viewsGained - a.viewsGained);
+  const lead = byViews[0];
+  if (lead.viewsGained > 0) {
+    const topLead = lead.topVideos[0];
+    const carried = topLead && topLead.viewsGained >= lead.viewsGained * .4 ? ` One video, ${cleanTitle(topLead.title, topLead.publishedAt)}, brought ${short(topLead.viewsGained)} of that${topLead.publishedAt && topLead.publishedAt < r.period.start ? " and was published before this month" : ""}.` : "";
+    out.push({ head: `${name(lead)} led with ${pct(lead.viewsGained, k.viewsGained)} of all views`, body: `${short(lead.viewsGained)} views and ${short(lead.engagementsGained)} engagements.${carried}` });
+  }
+  const top = (lead ? [...r.topVideos, ...acc.flatMap(x => x.topVideos)] : r.topVideos).sort((a, b) => b.viewsGained - a.viewsGained).find(v => v.accountId !== lead.id);
+  if (top && top.viewsGained > 0) out.push({ head: `Biggest hit on another channel: ${cleanTitle(top.title, top.publishedAt)}`, body: `+${short(top.viewsGained)} views and ${short(top.engagementsGained)} engagements on ${text(top.accountTitle)} (${PLATFORM[top.platform].name}).` });
+  const f = acc.filter(a => a.followersGained != null) as (typeof acc[number] & { followersGained: number })[];
+  if (f.length) {
+    const best = [...f].sort((a, b) => b.followersGained - a.followersGained)[0], worst = [...f].sort((a, b) => a.followersGained - b.followersGained)[0];
+    const parts = [`Net change ${k.followersGained >= 0 ? "+" : ""}${k.followersGained.toLocaleString("en-GB")} followers, ${k.followers.toLocaleString("en-GB")} in total.`];
+    if (best.followersGained > 0) parts.push(`Best growth: ${name(best)}, +${best.followersGained.toLocaleString("en-GB")}.`);
+    if (worst.followersGained < 0) parts.push(`Largest drop: ${name(worst)}, ${worst.followersGained.toLocaleString("en-GB")}.`);
+    out.push({ head: "Followers", body: parts.join(" ") });
+  }
+  const active = [...acc].sort((a, b) => b.videosPublished - a.videosPublished)[0];
+  const idle = acc.filter(a => a.videosPublished === 0);
+  out.push({ head: "Publishing", body: `${active.videosPublished > 0 ? `Most active: ${name(active)} with ${active.videosPublished} videos, ${short(active.viewsGained)} views.` : "No videos were published this period."}${idle.length ? ` No new videos on ${idle.map(name).join(", ")}.` : ""}` });
+  return out;
 }

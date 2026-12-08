@@ -31,6 +31,8 @@ describe("monthly PDF", () => {
     expect(definition).toContain("Tiếng Việt");
     expect(definition).not.toContain("🎬");
     expect(definition).toContain("Video performance");
+    expect(definition).toContain("Conclusions");
+    expect(definition).not.toContain("How to read this report");
     expect(definition).not.toContain("Insufficient history");
     const pdf = await createMonthlyPdf(report);
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
