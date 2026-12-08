@@ -173,33 +173,51 @@ const pct = (part: number, whole: number) => whole > 0 ? `${(part / whole * 100)
 const short = (n: number) => Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : Math.abs(n) >= 1e4 ? `${(n / 1e3).toFixed(1)}K` : n.toLocaleString("en-GB");
 const cleanTitle = (t: string, at?: string | null) => { const s = text(t).replace(/#\S+/g, "").replace(/\s+/g, " ").trim(); return !s ? (at ? `a clip from ${dayOnly(at)}` : "an untitled clip") : `"${s.length > 70 ? `${s.slice(0, 67)}...` : s}"`; };
 
-/** Data-only takeaways for the last page. Every sentence is derived from the report numbers, nothing is inferred. */
+/** Data-only takeaways for the last page: deliverables (what was published) and quality (how the new videos performed). */
 export function monthlyConclusions(r: MonthlyReport): { head: string; body: string }[] {
   const out: { head: string; body: string }[] = [];
   const k = r.kpis, acc = r.accounts;
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   const name = (a: { title: string; platform: "youtube" | "tiktok" }) => `${text(a.title)} (${PLATFORM[a.platform].name})`;
-  const vs = (cur: number, prev: number) => r.comparisonReady && prev > 0 ? ` That is ${cur >= prev ? "+" : ""}${((cur - prev) / prev * 100).toFixed(1)}% ${r.complete ? "vs the previous month" : "vs the same days last month"}.` : "";
-  out.push({ head: `${short(k.viewsGained)} views across ${acc.length} channels`, body: `${short(k.engagements)} engagements and ${k.videosPublished} videos published.${vs(k.viewsGained, k.viewsGainedPrev)}` });
-  if (!acc.length) return out;
-  const byViews = [...acc].sort((a, b) => b.viewsGained - a.viewsGained);
-  const lead = byViews[0];
-  if (lead.viewsGained > 0) {
-    const topLead = lead.topVideos[0];
-    const carried = topLead && topLead.viewsGained >= lead.viewsGained * .4 ? ` One video, ${cleanTitle(topLead.title, topLead.publishedAt)}, brought ${short(topLead.viewsGained)} of that${topLead.publishedAt && topLead.publishedAt < r.period.start ? " and was published before this month" : ""}.` : "";
-    out.push({ head: `${name(lead)} led with ${pct(lead.viewsGained, k.viewsGained)} of all views`, body: `${short(lead.viewsGained)} views and ${short(lead.engagementsGained)} engagements.${carried}` });
-  }
-  const top = (lead ? [...r.topVideos, ...acc.flatMap(x => x.topVideos)] : r.topVideos).sort((a, b) => b.viewsGained - a.viewsGained).find(v => v.accountId !== lead.id);
-  if (top && top.viewsGained > 0) out.push({ head: `Biggest hit on another channel: ${cleanTitle(top.title, top.publishedAt)}`, body: `+${short(top.viewsGained)} views and ${short(top.engagementsGained)} engagements on ${text(top.accountTitle)} (${PLATFORM[top.platform].name}).` });
-  const f = acc.filter(a => a.followersGained != null) as (typeof acc[number] & { followersGained: number })[];
-  if (f.length) {
-    const best = [...f].sort((a, b) => b.followersGained - a.followersGained)[0], worst = [...f].sort((a, b) => a.followersGained - b.followersGained)[0];
-    const parts = [`Net change ${k.followersGained >= 0 ? "+" : ""}${k.followersGained.toLocaleString("en-GB")} followers, ${k.followers.toLocaleString("en-GB")} in total.`];
-    if (best.followersGained > 0) parts.push(`Best growth: ${name(best)}, +${best.followersGained.toLocaleString("en-GB")}.`);
-    if (worst.followersGained < 0) parts.push(`Largest drop: ${name(worst)}, ${worst.followersGained.toLocaleString("en-GB")}.`);
-    out.push({ head: "Followers", body: parts.join(" ") });
-  }
-  const active = [...acc].sort((a, b) => b.videosPublished - a.videosPublished)[0];
+  const cmp = r.comparisonReady, prevLabel = r.complete ? "last month" : "the same days last month";
+  const change = (cur: number, prev: number) => prev > 0 ? `${cur >= prev ? "+" : ""}${((cur - prev) / prev * 100).toFixed(0)}%` : null;
+  const rate = (e: number, v: number) => v > 0 ? `${(e / v * 100).toFixed(1)}%` : "n/a";
+
+  // 1. Deliverables
+  const pubs = [...acc].sort((a, b) => b.videosPublished - a.videosPublished);
+  const breakdown = pubs.filter(a => a.videosPublished > 0).map(a => `${name(a)}: ${a.videosPublished}`).join("  ·  ");
   const idle = acc.filter(a => a.videosPublished === 0);
-  out.push({ head: "Publishing", body: `${active.videosPublished > 0 ? `Most active: ${name(active)} with ${active.videosPublished} videos, ${short(active.viewsGained)} views.` : "No videos were published this period."}${idle.length ? ` No new videos on ${idle.map(name).join(", ")}.` : ""}` });
+  const dCh = cmp ? change(k.videosPublished, k.videosPublishedPrev) : null;
+  out.push({ head: `Deliverables: ${k.videosPublished} videos published${dCh ? ` (${dCh} vs ${prevLabel}, was ${k.videosPublishedPrev})` : ""}`,
+    body: `${breakdown || "No videos published."}${idle.length ? `. No new videos on ${idle.map(name).join(", ")}.` : "."}` });
+
+  // 2. Quality of new output
+  const newViews = sum(acc.map(a => a.newViews)), newEng = sum(acc.map(a => a.newEngagements));
+  const newViewsPrev = sum(acc.map(a => a.newViewsPrev)), newEngPrev = sum(acc.map(a => a.newEngagementsPrev));
+  const avg = k.videosPublished ? newViews / k.videosPublished : 0, avgPrev = k.videosPublishedPrev ? newViewsPrev / k.videosPublishedPrev : 0;
+  const qCh = cmp && avgPrev ? change(avg, avgPrev) : null;
+  out.push({ head: `Quality: ${short(Math.round(avg))} views per new video${qCh ? ` (${qCh} vs ${prevLabel})` : ""}`,
+    body: `New videos brought ${short(newViews)} views, ${pct(newViews, k.viewsGained)} of the month's total; the rest came from older videos. Engagement rate on new videos ${rate(newEng, newViews)}${cmp && newViewsPrev ? ` (was ${rate(newEngPrev, newViewsPrev)})` : ""}.` });
+
+  // 3. Channel quality ranking (channels that published)
+  const ranked = acc.filter(a => a.videosPublished > 0).map(a => ({ a, avg: a.newViews / a.videosPublished })).sort((x, y) => y.avg - x.avg);
+  if (ranked.length) {
+    const best = ranked[0], worst = ranked[ranked.length - 1];
+    out.push({ head: `Best quality: ${name(best.a)}, ${short(Math.round(best.avg))} views per new video`,
+      body: `Engagement rate ${rate(best.a.newEngagements, best.a.newViews)}.${ranked.length > 1 ? ` Lowest: ${name(worst.a)}, ${short(Math.round(worst.avg))} views per new video from ${worst.a.videosPublished} videos.` : ""}` });
+  }
+
+  // 4. Best new video
+  const bestNew = acc.map(a => a.bestNew).filter((v): v is NonNullable<typeof v> => !!v).sort((a, b) => b.viewsGained - a.viewsGained)[0];
+  if (bestNew && bestNew.viewsGained > 0) out.push({ head: `Best new video: ${cleanTitle(bestNew.title, bestNew.publishedAt)}`,
+    body: `${short(bestNew.viewsGained)} views and ${short(bestNew.engagementsGained)} engagements on ${text(bestNew.accountTitle)} (${PLATFORM[bestNew.platform].name}).` });
+
+  // 5. Watch time (YouTube only)
+  const avd = acc.filter(a => a.platform === "youtube" && a.avdSec != null && a.viewsGained > 0).sort((a, b) => (b.avdSec ?? 0) - (a.avdSec ?? 0));
+  if (avd.length) out.push({ head: "Watch time (YouTube)", body: avd.map(a => `${text(a.title)} ${Math.round(a.avdSec!)} s`).join(", ") + " average view duration." });
+
+  // 6. Reach
+  out.push({ head: `Reach: ${short(k.viewsGained)} views, ${k.followersGained >= 0 ? "+" : ""}${k.followersGained.toLocaleString("en-GB")} followers`,
+    body: `${short(k.engagements)} engagements across ${acc.length} channels${cmp && k.viewsGainedPrev ? `, views ${change(k.viewsGained, k.viewsGainedPrev)} vs ${prevLabel}` : ""}.` });
   return out;
 }

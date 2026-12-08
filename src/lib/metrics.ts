@@ -493,7 +493,7 @@ export interface MonthlyReport {
     videosPublished: number;
     videosPublishedPrev: number;
   };
-  accounts: (AccountRow & { avdSec: number | null; viewsGainedPrev: number; engagementsGainedPrev: number; followersGainedPrev: number | null; videosPublishedPrev: number; topVideos: VideoRow[] })[];
+  accounts: (AccountRow & { avdSec: number | null; viewsGainedPrev: number; engagementsGainedPrev: number; followersGainedPrev: number | null; videosPublishedPrev: number; topVideos: VideoRow[]; newViews: number; newEngagements: number; newViewsPrev: number; newEngagementsPrev: number; bestNew: VideoRow | null })[];
   topVideos: VideoRow[];
   dailyGrowth: MonthlyGrowthPoint[];
   /** Average view duration over the last 30 days, weighted by views. Owner-only data, so it can be missing. */
@@ -523,6 +523,10 @@ export async function getMonthlyReport(db: Db, month: string, now = new Date(), 
 
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   const videos = cur.map(toVideo);
+  const prevVideos = prev.map(toVideo);
+  // "New" = published inside the window; their gains measure this period's deliverables.
+  const inWin = (v: VideoRow, a: Date, b: Date) => !!v.publishedAt && new Date(v.publishedAt) >= a && new Date(v.publishedAt) < b;
+  const fresh = videos.filter(v => inWin(v, r.start, r.end)), freshPrev = prevVideos.filter(v => inWin(v, r.prevStart, r.prevEnd));
   const folById = new Map(fol.map((x) => [x.id, x]));
   const pubById = new Map(published.map((x) => [x.account_id, num(x.n)]));
   const anById = new Map(an.map((x) => [x.account_id, x]));
@@ -549,6 +553,11 @@ export async function getMonthlyReport(db: Db, month: string, now = new Date(), 
       followersGainedPrev: folPrev.find(v => v.id === a.id)?.gained == null ? null : num(folPrev.find(v => v.id === a.id)?.gained),
       videosPublishedPrev: num(publishedPrev.find(v => v.account_id === a.id)?.n),
       topVideos: [...own].sort((x,y) => y.viewsGained-x.viewsGained).filter(v => v.viewsGained > 0).slice(0,5),
+      newViews: sum(fresh.filter(v => v.accountId === a.id).map(v => v.viewsGained)),
+      newEngagements: sum(fresh.filter(v => v.accountId === a.id).map(v => v.engagementsGained)),
+      newViewsPrev: sum(freshPrev.filter(v => v.accountId === a.id).map(v => v.viewsGained)),
+      newEngagementsPrev: sum(freshPrev.filter(v => v.accountId === a.id).map(v => v.engagementsGained)),
+      bestNew: fresh.filter(v => v.accountId === a.id).sort((x, y) => y.viewsGained - x.viewsGained)[0] ?? null,
     };
   });
 
