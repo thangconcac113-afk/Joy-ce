@@ -136,3 +136,25 @@ export async function fetchMonthStats(accessToken: string, channelId: string, mo
   const imp = await optional(() => report(accessToken, channelId, { ...range, metrics: IMPRESSIONS }, fetchFn));
   return toStats(core[0], imp[0]);
 }
+
+export interface Engagement {
+  engagedViews: number;
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number;
+}
+
+const ENGAGEMENT = "engagedViews,views,likes,comments,shares";
+
+/** Engagement parts for a date range: the whole channel, or only `videoIds` (YouTube accepts at most 500 per request). */
+export async function fetchEngagement(accessToken: string, channelId: string, startDate: string, endDate: string, videoIds?: string[], fetchFn: FetchFn = fetch): Promise<Engagement> {
+  const sum: Engagement = { engagedViews: 0, views: 0, likes: 0, comments: 0, shares: 0 };
+  const batches: (string[] | null)[] = videoIds ? [] : [null];
+  for (let i = 0; videoIds && i < videoIds.length; i += 200) batches.push(videoIds.slice(i, i + 200));
+  for (const ids of batches) {
+    const rows = await report(accessToken, channelId, { startDate, endDate, metrics: ENGAGEMENT, ...(ids ? { filters: `video==${ids.join(",")}` } : {}) }, fetchFn);
+    for (const r of rows) for (const k of Object.keys(sum) as (keyof Engagement)[]) sum[k] += num(r[k]) ?? 0;
+  }
+  return sum;
+}
